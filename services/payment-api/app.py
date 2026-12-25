@@ -1,5 +1,5 @@
 """Payment API: accepts a payment, asks fraud-api for a risk score, stores the result."""
-import os, random, sqlite3, time, uuid
+import os, random, sqlite3, threading, time, uuid
 from contextlib import contextmanager
 
 import httpx
@@ -20,19 +20,38 @@ FALLBACK = Counter("fraud_fallback_total", "Fraud service unavailable", registry
 app = FastAPI(title="payment-api")
 
 
+# Reuse the HTTP client (building one per request costs CPU). No keep-alive, so
+# Kubernetes still spreads calls across all fraud-api pods.
+HTTP = httpx.Client(timeout=0.8, limits=httpx.Limits(max_keepalive_connections=0))
+
+_pool = None
+_pool_lock = threading.Lock()
+
+
+def pool():
+    """Keep database connections open instead of a new TLS login per query."""
+    global _pool
+    with _pool_lock:
+        if _pool is None:
+            from psycopg_pool import ConnectionPool
+            _pool = ConnectionPool(
+                kwargs=dict(host=DB_HOST, dbname=os.getenv("DB_NAME", "payments"),
+                            user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+                            sslmode=os.getenv("DB_SSLMODE", "require"), connect_timeout=3),
+                min_size=1, max_size=5, timeout=3, open=True,
+                check=ConnectionPool.check_connection)  # drop dead connections after a DB failover
+    return _pool
+
+
 @contextmanager
 def db():
     if DB_HOST:
-        import psycopg
-        conn = psycopg.connect(host=DB_HOST, dbname=os.getenv("DB_NAME", "payments"),
-                               user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-                               sslmode=os.getenv("DB_SSLMODE", "require"), connect_timeout=3)
-        mark = "%s"
-    else:
-        conn = sqlite3.connect(os.getenv("SQLITE_PATH", "/tmp/payments.db"), timeout=5)
-        mark = "?"
+        with pool().connection() as conn:  # commits on success, rolls back on error
+            yield conn, "%s"
+        return
+    conn = sqlite3.connect(os.getenv("SQLITE_PATH", "/tmp/payments.db"), timeout=5)
     try:
-        yield conn, mark
+        yield conn, "?"
         conn.commit()
     finally:
         conn.close()
@@ -114,7 +133,7 @@ def create_payment(p: Payment, idempotency_key: str | None = Header(default=None
         return {"id": row[0], "decision": row[1], "score": row[2], "replayed": True}
 
     try:
-        r = httpx.post(f"{FRAUD_URL}/score", json=p.model_dump(), timeout=0.8)
+        r = HTTP.post(f"{FRAUD_URL}/score", json=p.model_dump())
         r.raise_for_status()
         score = r.json()["score"]
         decision = "DECLINED" if r.json()["fraud"] else "APPROVED"

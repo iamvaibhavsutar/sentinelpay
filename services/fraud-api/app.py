@@ -1,5 +1,5 @@
 """Fraud API: serves the model, and watches live data for drift."""
-import json, math, os, time
+import json, math, os, threading, time
 from bisect import bisect_left
 from collections import deque
 from pathlib import Path
@@ -23,6 +23,7 @@ DRIFT = Gauge("fraud_amount_psi", "Population Stability Index of amount (>0.25 =
 Gauge("fraud_model_info", "Loaded model", ["version"], registry=REG).labels(meta["version"]).set(1)
 
 window: deque = deque(maxlen=500)
+window_lock = threading.Lock()
 app = FastAPI(title="fraud-api")
 
 
@@ -66,9 +67,11 @@ def score(t: Txn):
     row = [[getattr(t, f) for f in meta["features"]]]
     s = float(model.predict_proba(row)[0][1])
     SCORE.observe(s)
-    window.append(t.amount)
-    if len(window) >= 100:
-        DRIFT.set(psi(meta["amount_share"], window, meta["amount_edges"]))
+    with window_lock:  # copy under a lock, then calculate on the copy
+        window.append(t.amount)
+        recent = list(window)
+    if len(recent) >= 100:
+        DRIFT.set(psi(meta["amount_share"], recent, meta["amount_edges"]))
     REQS.labels("fraud-api", "/score", "200").inc()
     LAT.labels("fraud-api", "/score").observe(time.time() - start)
     return {"score": round(s, 4), "fraud": s >= meta["threshold"], "model_version": meta["version"]}

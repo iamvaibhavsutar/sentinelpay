@@ -96,6 +96,10 @@ def main():
             except OSError as exc:
                 print("cannot reach Prometheus:", exc)
                 series[name] = []
+        if not any(series.values()):
+            print(time.strftime("%T"), "NO DATA: cannot judge, check the Prometheus port-forward")
+            time.sleep(args.interval)
+            continue
         anomalies = {n: round(s[-1], 3) for n, s in series.items() if is_anomaly(n, s)}
         bad_streak = bad_streak + 1 if anomalies else 0
         if bad_streak >= 2 and set(anomalies) != open_incident:
