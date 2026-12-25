@@ -6,13 +6,13 @@ spec:
     - name: recording
       rules:
         - record: payment:error_ratio:5m
-          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[5m])),0.001)
+          expr: (sum(rate(http_requests_total{service="payment-api",status=~"5.."}[5m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[5m])),0.001)
         - record: payment:error_ratio:30m
-          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[30m])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[30m])),0.001)
+          expr: (sum(rate(http_requests_total{service="payment-api",status=~"5.."}[30m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[30m])),0.001)
         - record: payment:error_ratio:1h
-          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[1h])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[1h])),0.001)
+          expr: (sum(rate(http_requests_total{service="payment-api",status=~"5.."}[1h])) or vector(0)) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[1h])),0.001)
         - record: payment:error_ratio:6h
-          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[6h])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[6h])),0.001)
+          expr: (sum(rate(http_requests_total{service="payment-api",status=~"5.."}[6h])) or vector(0)) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[6h])),0.001)
     - name: slo   # SLO 99.5% success -> error budget 0.005
       rules:
         - alert: ErrorBudgetFastBurn
