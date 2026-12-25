@@ -7,7 +7,7 @@ patches:
 images:
   - name: payment-api
     newName: 697169065791.dkr.ecr.ap-south-1.amazonaws.com/sentinelpay/payment-api
-    newTag: 55bd96d-2
+    newTag: 1a4d7fc-3
   - name: fraud-api
     newName: 697169065791.dkr.ecr.ap-south-1.amazonaws.com/sentinelpay/fraud-api
-    newTag: 55bd96d-2
+    newTag: 1a4d7fc-3
