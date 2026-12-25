@@ -8,7 +8,7 @@ helm repo add prometheus-community https://prometheus-community.github.io/helm-c
 helm repo add autoscaler https://kubernetes.github.io/autoscaler
 helm repo add argo https://argoproj.github.io/argo-helm
 helm repo update
-helm --kube-context "$C" upgrade --install kps prometheus-community/kube-prometheus-stack \
+helm --kube-context "$C" upgrade --install kps "${KPS_CHART:-prometheus-community/kube-prometheus-stack}" \
   -n monitoring --create-namespace -f deploy/monitoring/values.yaml \
   --set grafana.adminPassword="$GRAFANA_PASSWORD" --wait --timeout 10m
 kubectl --context "$C" apply -f deploy/monitoring/servicemonitor.yaml \
