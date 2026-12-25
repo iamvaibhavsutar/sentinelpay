@@ -1,0 +1,18 @@
+# kube-prometheus-stack, sized for a small lab cluster
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1Gi}}
+grafana:
+  sidecar:
+    dashboards: {enabled: true}
+alertmanager:
+  alertmanagerSpec:
+    resources: {requests: {cpu: 10m, memory: 64Mi}}
+# Managed control planes (EKS/AKS) hide these, so do not alert on them
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeEtcd: {enabled: false}
+kubeProxy: {enabled: false}

@@ -1,0 +1,8 @@
+model/
+__pycache__/
+.terraform/
+*.tfstate*
+*.tfvars
+incidents.jsonl
+.env
+*.db

@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sentinelpay
+resources: [../../base]
+secretGenerator:
+  - name: db-secret
+    literals: ["DB_HOST="]
+images:
+  - name: payment-api
+    newName: payment-api
+    newTag: local
+  - name: fraud-api
+    newName: fraud-api
+    newTag: local

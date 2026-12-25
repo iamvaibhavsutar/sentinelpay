@@ -1,0 +1,156 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentinelpay-dashboard
+  namespace: monitoring
+  labels: {grafana_dashboard: "1"}
+data:
+  sentinelpay.json: |
+    {
+     "title": "SentinelPay",
+     "uid": "sentinelpay",
+     "refresh": "15s",
+     "time": {
+      "from": "now-30m",
+      "to": "now"
+     },
+     "schemaVersion": 39,
+     "panels": [
+      {
+       "id": 1,
+       "type": "timeseries",
+       "title": "Requests/s by status",
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "sum(rate(http_requests_total{service=\"payment-api\"}[2m])) by (status)",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "type": "timeseries",
+       "title": "Error ratio",
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "payment:error_ratio:5m",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "type": "timeseries",
+       "title": "p95 latency (s)",
+       "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service))",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "type": "timeseries",
+       "title": "Pods ready",
+       "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "sum(kube_deployment_status_replicas_available{namespace=\"sentinelpay\"}) by (deployment)",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 5,
+       "type": "timeseries",
+       "title": "Decisions/s",
+       "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "sum(rate(payment_decisions_total[2m])) by (decision)",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 6,
+       "type": "timeseries",
+       "title": "Fraud fallback/s",
+       "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "sum(rate(fraud_fallback_total[2m]))",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "type": "timeseries",
+       "title": "Model drift (PSI)",
+       "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "max(fraud_amount_psi)",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "type": "timeseries",
+       "title": "Median fraud score",
+       "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 7
+       },
+       "targets": [
+        {
+         "expr": "histogram_quantile(0.5, sum(rate(fraud_score_bucket[5m])) by (le))",
+         "refId": "A"
+        }
+       ]
+      }
+     ]
+    }

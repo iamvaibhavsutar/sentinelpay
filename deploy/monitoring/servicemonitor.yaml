@@ -1,0 +1,10 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: sentinelpay, namespace: monitoring}
+spec:
+  namespaceSelector: {matchNames: [sentinelpay]}
+  selector:
+    matchExpressions:
+      - {key: app, operator: In, values: [payment-api, fraud-api]}
+  endpoints:
+    - {port: http, path: /metrics, interval: 15s}

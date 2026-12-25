@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sentinelpay
+resources: [../../base]
+patches:
+  - path: public.yaml
+images:
+  - name: payment-api
+    newName: REPLACE_REGISTRY/sentinelpay/payment-api
+    newTag: v1
+  - name: fraud-api
+    newName: REPLACE_REGISTRY/sentinelpay/fraud-api
+    newTag: v1

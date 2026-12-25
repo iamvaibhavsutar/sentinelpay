@@ -1,0 +1,78 @@
+# test -> train (quality gate) -> build -> scan -> push -> update GitOps tag
+name: ci
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", "ml/**", "tests/**", "aiops/**", ".github/workflows/ci.yml"]
+  workflow_dispatch: {}   # manual retrain
+permissions:
+  contents: write
+  id-token: write
+env:
+  AWS_REGION: ap-south-1
+  # Pinned: some Trivy releases were compromised in March 2026. Pin by digest if you can.
+  TRIVY: aquasec/trivy:0.69.3
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r services/payment-api/requirements.txt -r services/fraud-api/requirements.txt pytest boto3
+      - name: Train model (fails the build if quality gate fails)
+        run: python ml/train.py --out model
+      - run: python -m pytest -q tests
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Version the model in the registry (S3)
+        run: |
+          V=$(python -c 'import json;print(json.load(open("model/metadata.json"))["version"])')
+          aws s3 cp model/ "s3://${{ vars.MODEL_BUCKET }}/models/$V/" --recursive
+      - name: Build, scan, push
+        env:
+          REG: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG="${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          for s in payment-api fraud-api; do
+            docker build -f services/$s/Dockerfile -t "$REG/sentinelpay/$s:$TAG" .
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock $TRIVY image \
+              --severity CRITICAL --ignore-unfixed --exit-code 1 "$REG/sentinelpay/$s:$TAG"
+            docker push "$REG/sentinelpay/$s:$TAG"
+          done
+      - name: Azure login
+        if: vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - name: Copy images to ACR
+        if: vars.AZURE_CLIENT_ID != ''
+        env:
+          REG: ${{ steps.ecr.outputs.registry }}
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          for s in payment-api fraud-api; do
+            docker tag "$REG/sentinelpay/$s:$TAG" "${{ vars.ACR_NAME }}.azurecr.io/sentinelpay/$s:$TAG"
+            docker push "${{ vars.ACR_NAME }}.azurecr.io/sentinelpay/$s:$TAG"
+          done
+      - name: GitOps - point overlays at the new tag (Argo CD picks it up)
+        env:
+          REG: ${{ steps.ecr.outputs.registry }}
+          ACR: ${{ vars.ACR_NAME }}
+        run: |
+          sed -i -E "s#newName: .*/sentinelpay/#newName: $REG/sentinelpay/#; s#newTag: .*#newTag: $TAG#" deploy/overlays/eks/kustomization.yaml
+          if [ -n "$ACR" ]; then
+            sed -i -E "s#newName: .*/sentinelpay/#newName: $ACR.azurecr.io/sentinelpay/#; s#newTag: .*#newTag: $TAG#" deploy/overlays/aks/kustomization.yaml
+          fi
+          git config user.name ci-bot
+          git config user.email ci-bot@users.noreply.github.com
+          git add deploy/overlays
+          git commit -m "deploy: $TAG [skip ci]" && git pull --rebase && git push

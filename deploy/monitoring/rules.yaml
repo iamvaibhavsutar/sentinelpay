@@ -1,0 +1,41 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: sentinelpay-slo, namespace: monitoring}
+spec:
+  groups:
+    - name: recording
+      rules:
+        - record: payment:error_ratio:5m
+          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[5m])),0.001)
+        - record: payment:error_ratio:30m
+          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[30m])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[30m])),0.001)
+        - record: payment:error_ratio:1h
+          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[1h])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[1h])),0.001)
+        - record: payment:error_ratio:6h
+          expr: sum(rate(http_requests_total{service="payment-api",status=~"5.."}[6h])) / clamp_min(sum(rate(http_requests_total{service="payment-api"}[6h])),0.001)
+    - name: slo   # SLO 99.5% success -> error budget 0.005
+      rules:
+        - alert: ErrorBudgetFastBurn
+          expr: payment:error_ratio:1h > (14.4 * 0.005) and payment:error_ratio:5m > (14.4 * 0.005)
+          for: 2m
+          labels: {severity: critical}
+          annotations: {summary: "Burning error budget 14x too fast", runbook: docs/06-break-it-labs.md}
+        - alert: ErrorBudgetSlowBurn
+          expr: payment:error_ratio:6h > (6 * 0.005) and payment:error_ratio:30m > (6 * 0.005)
+          for: 15m
+          labels: {severity: warning}
+        - alert: PaymentLatencyHigh
+          expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service="payment-api"}[5m])) by (le)) > 0.3
+          for: 5m
+          labels: {severity: warning}
+        - alert: FraudServiceFallback
+          expr: sum(rate(fraud_fallback_total[5m])) > 0.05
+          for: 2m
+          labels: {severity: critical}
+        - alert: ModelDataDrift
+          expr: max(fraud_amount_psi) > 0.25
+          for: 10m
+          labels: {severity: warning}
+        - alert: PodCrashLooping
+          expr: increase(kube_pod_container_status_restarts_total{namespace="sentinelpay"}[10m]) > 3
+          labels: {severity: critical}
