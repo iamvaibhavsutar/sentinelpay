@@ -6,8 +6,8 @@ patches:
   - path: public.yaml
 images:
   - name: payment-api
-    newName: REPLACE_REGISTRY/sentinelpay/payment-api
-    newTag: v1
+    newName: 697169065791.dkr.ecr.ap-south-1.amazonaws.com/sentinelpay/payment-api
+    newTag: 55bd96d-2
   - name: fraud-api
-    newName: REPLACE_REGISTRY/sentinelpay/fraud-api
-    newTag: v1
+    newName: 697169065791.dkr.ecr.ap-south-1.amazonaws.com/sentinelpay/fraud-api
+    newTag: 55bd96d-2
